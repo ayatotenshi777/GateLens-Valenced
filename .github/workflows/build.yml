@@ -1,0 +1,50 @@
+
+name: Build GateLens
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'GateLens-Valenced-source.zip'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Extract source
+        run: unzip -q GateLens-Valenced-source.zip
+
+      - name: Build plugin
+        working-directory: GateLens-Valenced
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun install
+          bun run build gatelens
+
+          plugin_id="$(node -p "JSON.parse(require('fs').readFileSync('plugins/gatelens/manifest.json', 'utf8')).id")"
+          version="$(node -p "JSON.parse(require('fs').readFileSync('plugins/gatelens/manifest.json', 'utf8')).version")"
+
+          stage="$RUNNER_TEMP/gatelens-package"
+          mkdir -p "$stage" "$GITHUB_WORKSPACE/dist"
+
+          cp plugins/gatelens/manifest.json "$stage/manifest.json"
+          cp plugins/gatelens/build/js/index.js "$stage/index.js"
+
+          (cd "$stage" && zip -X -q "$GITHUB_WORKSPACE/dist/${plugin_id}@${version}.zip" manifest.json index.js)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GateLens-Valenced-1.0.0
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 14
